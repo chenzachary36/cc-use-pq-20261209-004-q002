@@ -69,6 +69,9 @@ async function show(view, id) {
       const modules = {
         archive: () => import('./history-view.js'),
         intake: () => import('./intake-view.js'),
+        joints: () => import('./joint-view.js'),
+        'joint-new': () => import('./joint-view.js'),
+        joint: () => import('./joint-view.js'),
       };
       const module = await (modules[view]?.() ?? import('./case-view.js'));
       if (!active()) return;
@@ -101,12 +104,17 @@ function navigate(view, id) {
 function syncLocation() {
   const match = location.hash.match(/^#(case|archive)\/(R[1-9]\d*)$/);
   if (match) return show(match[1], match[2]);
+  const jointMatch = location.hash.match(/^#joint\/(J[1-9]\d*)$/);
+  if (jointMatch) return show('joint', jointMatch[1]);
+  if (location.hash === '#joints') return show('joints');
+  if (location.hash === '#joint-new') return show('joint-new');
   return show(['#new', '#intake'].includes(location.hash) ? location.hash.slice(1) : 'queue');
 }
 
 inbox.addEventListener('click', event => {
   const choice = event.target.closest('[data-case]');
   if (choice) navigate('case', choice.dataset.case);
+  else if (event.target.closest('#joints-entry')) navigate('joints');
   else if (event.target.closest('#new-case')) navigate('new');
   else if (event.target.closest('#intake-case')) navigate('intake');
 });

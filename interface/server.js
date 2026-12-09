@@ -1,6 +1,6 @@
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
-import { DeskError, absent, integer, invalid, programOf, reviewerOf } from '../intake/contracts.js';
+import { DeskError, absent, integer, invalid, programOf, programs, reviewerOf } from '../intake/contracts.js';
 import { deliveryModes } from '../tooling/assets.js';
 import { document } from './document.js';
 
@@ -68,6 +68,16 @@ function filter(url) {
   return { phase, program, owner };
 }
 
+function jointFilter(url) {
+  const group = parameter(url, 'group');
+  const program = parameter(url, 'program');
+  const owner = parameter(url, 'owner');
+  if (group && !programs.some(item => item.group === group)) throw invalid('group', '工作室不存在');
+  if (program) programOf(program);
+  if (owner) reviewerOf(owner);
+  return { group: group || undefined, program: program || undefined, owner: owner || undefined };
+}
+
 async function handleCase(board, request, response, url, id, action) {
   if (!action) {
     check(request, response, 'GET');
@@ -112,6 +122,34 @@ async function handleProgram(board, request, response, url, program, id, action)
   }));
 }
 
+async function handleJoint(board, request, response, url, id, action) {
+  if (!id) {
+    if (request.method === 'POST') {
+      const input = await body(request);
+      const result = board.openJoint(input.actor, input);
+      return json(response, result.replayed ? 200 : 201, result);
+    }
+    check(request, response, 'GET');
+    return json(response, 200, board.jointQueue(jointFilter(url)));
+  }
+  if (!action) {
+    check(request, response, 'GET');
+    return json(response, 200, board.readJoint(id));
+  }
+  if (action === 'export') {
+    check(request, response, 'GET');
+    const rev = numeric(url, 'rev', undefined, 1, Number.MAX_SAFE_INTEGER);
+    const report = board.exportJoint(id, rev);
+    return json(response, 200, report, {
+      'Content-Disposition': 'attachment; filename="' + id + '-v' + report.decision.jointRev + '.json"',
+    });
+  }
+  if (!['recheck', 'decide', 'claim'].includes(action)) throw absent('route', '未知联合入口');
+  check(request, response, 'POST');
+  const input = await body(request);
+  return json(response, 200, board.submitJoint(input.actor, action, id, input));
+}
+
 export async function serverOf(board, assets, logger = console) {
   const style = await readFile(new URL('./review.css', import.meta.url));
   return createServer(async (request, response) => {
@@ -150,6 +188,13 @@ export async function serverOf(board, assets, logger = console) {
       }
       const casePath = path.match(/^\/api\/cases\/(R[1-9]\d*)(?:\/([a-z]+))?$/);
       if (casePath) return await handleCase(board, request, response, url, ...casePath.slice(1));
+      if (path === '/api/joints/candidates') {
+        check(request, response, 'GET');
+        return json(response, 200, board.jointCandidates());
+      }
+      if (path === '/api/joints') return await handleJoint(board, request, response, url, null, null);
+      const jointPath = path.match(/^\/api\/joints\/(J[1-9]\d*)(?:\/(export|recheck|decide|claim))?$/);
+      if (jointPath) return await handleJoint(board, request, response, url, ...jointPath.slice(1));
       const captionPath = path.match(/^\/api\/programs\/([a-z-]+)\/captions(?:\/([a-z0-9-]+)(?:\/(compare|context))?)?$/);
       if (captionPath) return await handleProgram(board, request, response, url, ...captionPath.slice(1));
       throw absent('route', '未知入口');

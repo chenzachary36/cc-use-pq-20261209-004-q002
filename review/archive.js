@@ -9,8 +9,10 @@ export function emptyArchive() {
     schema: 1,
     seq: 0,
     nextCase: 1,
+    nextJoint: 1,
     captions: Object.fromEntries(programs.map(item => [item.id, []])),
     cases: [],
+    joints: [],
     operations: {},
   };
 }
@@ -45,6 +47,8 @@ export class Archive {
     this.persist = persist;
     try {
       this.#data = JSON.parse(readFileSync(path, 'utf8'));
+      if (!Array.isArray(this.#data.joints)) this.#data.joints = [];
+      if (!Number.isInteger(this.#data.nextJoint)) this.#data.nextJoint = 1;
       auditArchive(this.#data);
     } catch (error) {
       if (error.code !== 'ENOENT') throw error;

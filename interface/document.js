@@ -48,7 +48,8 @@ export function document({ delivery, actor, phase, items }) {
   <p id="activity" role="status"></p>
   <section id="inbox" aria-labelledby="inbox-title">
     <div class="headline"><h1 id="inbox-title">复核队列</h1>
-    <div class="actions"><button id="intake-case" type="button">收录转录</button>
+    <div class="actions"><button id="joints-entry" type="button">联合复核</button>
+    <button id="intake-case" type="button">收录转录</button>
     <button id="new-case" type="button" class="primary">登记案卷</button></div></div>
     <div class="scroll"><table>
       <thead><tr><th>案卷</th><th>节目</th><th>事由</th><th>优先级</th><th>状态</th><th>证据</th></tr></thead>

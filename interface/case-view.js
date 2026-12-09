@@ -79,7 +79,9 @@ async function showRecord(context) {
   context.root.replaceChildren(
     details('案卷 ' + record.id, record.programInfo.title + ' · ' + version(record.rev) + ' · ' + actorName),
     actions(button('返回队列', () => context.open('queue')), button('处置历史', () => context.open('archive', record.id)),
-      button('刷新案卷', () => context.open('case', record.id))),
+      button('刷新案卷', () => context.open('case', record.id)),
+      ...record.jointLinks.map(joint => button('联合卷 ' + joint.id + (joint.staleCount ? ' · ' + joint.staleCount + ' 项待重核' : ''),
+        () => context.open('joint', joint.id)))),
     note(isOpen ? '待复核' : '已结案'), note(record.note),
     el('div', { class: 'work-grid' }, timeline, el('aside', {}, evidenceCards(record), operations)),
   );

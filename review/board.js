@@ -1,6 +1,10 @@
 import { compareVersions, contextFor } from './receipt.js';
 import { acceptCaptions, currentCaption, listing, readVersions } from '../intake/captions.js';
 import { absent, batchOf, conflict, identify, invalid, outcomeOf, programOf, reviewerOf, revision, text, topicOf } from '../intake/contracts.js';
+import {
+  applyJointAction, createJoint, exportJointReport, jointCandidates, jointQueue,
+  readJointInput, readJointProjection,
+} from './joints.js';
 
 const copy = value => structuredClone(value);
 
@@ -17,8 +21,27 @@ function staleMarkers(state, record) {
   });
 }
 
+function jointLinksFor(state, record) {
+  return state.joints
+    .filter(joint => joint.lines.some(line => line.caseId === record.id))
+    .map(joint => {
+      let staleCount = 0;
+      for (const line of joint.lines) {
+        const history = state.captions[line.program]?.find(item => item.id === line.id);
+        const current = history?.versions.at(-1);
+        if (!current || current.rev !== line.rev) staleCount++;
+      }
+      return { id: joint.id, group: joint.group, owner: joint.owner, staleCount };
+    });
+}
+
 function projection(state, record) {
-  return { ...record, stale: staleMarkers(state, record), programInfo: programOf(record.program) };
+  return {
+    ...record,
+    stale: staleMarkers(state, record),
+    programInfo: programOf(record.program),
+    jointLinks: jointLinksFor(state, record),
+  };
 }
 
 function summary(state, record) {
@@ -181,5 +204,38 @@ export class Board {
       if (!decision) throw absent('decision', '没有找到该正式处置凭证');
       return { schema: 1, id, program: programOf(record.program), topic: topicOf(record.topic), decision };
     });
+  }
+
+  jointQueue(filter = {}) {
+    return this.archive.query(state => jointQueue(state, filter));
+  }
+
+  readJoint(id) {
+    return this.archive.query(state => readJointProjection(state, id));
+  }
+
+  jointCandidates() {
+    return this.archive.query(state => jointCandidates(state));
+  }
+
+  openJoint(actor, body) {
+    reviewerOf(actor);
+    const fields = readJointInput('open', body);
+    return this.archive.write(actor, body.request, 'joint-open', { id: null, ...fields }, state => {
+      const at = this.clock().toISOString();
+      const record = createJoint(state, fields, actor, at);
+      return { record: readJointProjection(state, record.id) };
+    });
+  }
+
+  submitJoint(actor, action, id, body) {
+    reviewerOf(actor);
+    const fields = readJointInput(action, body);
+    return this.archive.write(actor, body.request, 'joint-' + action, { id, ...fields }, state =>
+      applyJointAction(state, actor, action, id, fields, this.clock().toISOString()));
+  }
+
+  exportJoint(id, rev) {
+    return this.archive.query(state => exportJointReport(state, id, rev));
   }
 }
